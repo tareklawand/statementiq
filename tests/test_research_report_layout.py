@@ -122,3 +122,30 @@ def test_historical_and_industry_context_use_supplied_values(monkeypatch, data):
 def test_uses_existing_website_logo():
     assert report.LOGO_PATH.name == 'favicon-512.png'
     assert report.LOGO_PATH.read_bytes().startswith(b'\x89PNG')
+
+
+def test_sparse_final_page_compaction_is_bounded_and_preserves_type(monkeypatch, data):
+    from types import SimpleNamespace
+    from reportlab.platypus import LongTable
+
+    passes = []
+    before = copy.deepcopy(data)
+    class SparseDocument:
+        def __init__(self, buffer, **kwargs):
+            self.width = report.A4[0] - kwargs['leftMargin'] - kwargs['rightMargin']
+            self.topMargin = kwargs['topMargin']
+        def afterFlowable(self, flowable):
+            pass
+        def build(self, flowables, **kwargs):
+            table = next(f for f in reversed(flowables) if isinstance(f, LongTable))
+            passes.append((table._cellStyles[1][0].topPadding,
+                           table._cellvalues[1][0].style.fontSize))
+            for page, used in [(2, 600), (3, 30)]:
+                self.page = page
+                self.frame = SimpleNamespace(_y=report.A4[1] - self.topMargin - used)
+                self.afterFlowable(Paragraph('Closing text', report.ParagraphStyle('test')))
+
+    monkeypatch.setattr(report, 'SimpleDocTemplate', SparseDocument)
+    report.generate_pdf_report('Sparse-page fixture', 'TEST', data, {})
+    assert passes == [(6, 8.5), (5, 8.5), (4, 8.5)]
+    assert data == before

@@ -186,10 +186,18 @@ ADVANCED = [
 
 def generate_pdf_report(company_name: str, symbol: str, metrics: Dict[str, Any],
                         ai_insights: Dict[str, Any], data_quality: Optional[Dict[str, Any]] = None,
-                        report_context: Optional[Dict[str, Any]] = None) -> io.BytesIO:
+                        report_context: Optional[Dict[str, Any]] = None, _layout_level=0) -> io.BytesIO:
     """Render supplied engine results, preserving existing five-argument callers."""
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=42, rightMargin=42, topMargin=77, bottomMargin=55,
+    body_usage = {}
+    class FlowingReport(SimpleDocTemplate):
+        def afterFlowable(self, flowable):
+            super().afterFlowable(flowable)
+            if self.page > 1 and isinstance(flowable, (Paragraph, Table, Drawing)):
+                used = A4[1] - self.topMargin - self.frame._y
+                body_usage[self.page] = max(body_usage.get(self.page, 0), used)
+
+    doc = FlowingReport(buffer, pagesize=A4, leftMargin=42, rightMargin=42, topMargin=77, bottomMargin=55,
         title=f"StatementIQ research report - {company_name} ({symbol})", author="StatementIQ")
     width = doc.width
     quality, context = data_quality or {}, report_context or {}
@@ -228,7 +236,7 @@ def generate_pdf_report(company_name: str, symbol: str, metrics: Dict[str, Any],
     def heading(value):
         add(value, "heading")
     def table(headers, rows, widths, numeric=(), totals=()):
-        pad = 6 if body_started[0] else 4
+        pad = 6 - _layout_level if body_started[0] else 4
         cells = [[p(h, "header") for h in headers]]
         cells += [[v if isinstance(v, Paragraph) else p(v, "number" if i in numeric else "cell") for i, v in enumerate(row)] for row in rows]
         t = LongTable(cells, colWidths=widths, repeatRows=1, hAlign="LEFT", splitByRow=1)
@@ -480,5 +488,11 @@ def generate_pdf_report(company_name: str, symbol: str, metrics: Dict[str, Any],
         c.restoreState()
 
     doc.build(story, onFirstPage=page_header, onLaterPages=page_header, canvasmaker=_PageCountCanvas)
+    # A company's content length can leave only a closing note on the last page.
+    # Tighten table padding, never the type size, with at most two extra passes.
+    # The supplied figures, cover and content are identical on every pass.
+    if len(body_usage) > 1 and body_usage[max(body_usage)] < 160 and _layout_level < 2:
+        return generate_pdf_report(company_name, symbol, metrics, ai_insights,
+                                   data_quality, report_context, _layout_level + 1)
     buffer.seek(0)
     return buffer

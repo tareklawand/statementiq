@@ -6,6 +6,10 @@ starting a separate page for every section. Tables repeat their column headings
 when they continue onto another page. Headers and total page counts identify
 the company throughout the document.
 
+If a company's closing note would be stranded on a nearly empty final page,
+the renderer automatically tries tighter table padding, with at most two extra
+passes. It preserves the type size, source figures and all report content.
+
 ## Scope and financial integrity
 
 - Only the PDF renderer and its download endpoint change. No frontend, branding
@@ -26,16 +30,18 @@ the company throughout the document.
 
 ## Verification before release
 
-- 149 offline Python tests passed, including calculation, failure-recovery,
+- 150 offline Python tests passed, including calculation, failure-recovery,
   PDF, export and download-endpoint checks; six live-provider tests excluded.
 - 65 browser/edge regression tests passed.
 - New checks cover safe text escaping, zero versus N/A/N/M, withheld specialist
   scores, long-text pagination, source-data immutability, period order, the
-  existing logo and rejection of client financial values.
+  existing logo, bounded last-page compaction and rejection of client financial
+  values.
 - A real public AAPL analysis response was rendered into a 13-page sample.
   Every page was visually inspected. No clipping, overlapping score labels or
   nearly empty research-body pages remained. The cover is intentionally separate.
-- Local PDF formatting took approximately 0.26 seconds. This excludes source
+- Local PDF formatting took approximately 0.26 seconds for AAPL and 0.36 seconds
+  for JPM, including its compaction pass. This excludes source
   retrieval and server wake-up time and is not an end-to-end latency claim.
 
 The change is prepared from published source revision
