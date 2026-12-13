@@ -408,38 +408,22 @@ def download_pdf(payload: PDFRequest):
         symbol = normalize_ticker(payload.symbol)
         stock_data = fetch_stock_data(symbol)
         require_source_data(stock_data)
-        info = stock_data.get("info") or {}
-        company_name = info.get("longName") or info.get("shortName") or symbol
-        metrics = compute_metrics(stock_data)
-        ai_insights = generate_ai_insights(
-            company_name=company_name,
-            symbol=symbol,
-            health_score=metrics["health_score"],
-            ratios_summary=metrics["ratio_evaluations"],
-            score_coverage=metrics.get("score_coverage"),
-        )
+        # Reuse the website's server-calculated payload without another data fetch.
+        # Filing text scanning stays separate, so PDF export adds no SEC request.
+        report = build_analysis_payload(stock_data, symbol, include_filing_review=False)
         pdf_buf = generate_pdf_report(
-            company_name=company_name,
+            company_name=report["company_name"],
             symbol=symbol,
-            metrics=metrics,
-            ai_insights=ai_insights,
-            data_quality={
-                "analysis_basis": stock_data.get("analysis_basis") or {},
-                "sec_filing": stock_data.get("sec_filing") or {},
-                "sec_fact_validation": stock_data.get("sec_fact_validation") or {},
-                "sec_statement_import": stock_data.get("sec_statement_import") or {},
-                "calculation_coverage": metrics.get("calculation_coverage") or {},
-                "verification_scope": stock_data.get("verification_scope"),
-                "integrity_hold_reason": stock_data.get("integrity_hold_reason"),
-                "warnings": stock_data.get("quality_warnings") or [],
-                "fetched_at": stock_data.get("fetched_at"),
-            },
+            metrics=report["metrics"],
+            ai_insights=report["ai_insights"],
+            data_quality=report["data_quality"],
+            report_context=report,
         )
         return StreamingResponse(
             pdf_buf,
             media_type="application/pdf",
             headers={
-                "Content-Disposition": f"attachment; filename={symbol}_Financial_Audit_Report.pdf"
+                "Content-Disposition": f"attachment; filename={symbol}_StatementIQ_Research_Report.pdf"
             }
         )
     except HTTPException:
